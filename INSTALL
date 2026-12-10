@@ -1,5 +1,13 @@
 ***Installation Documentation***
 
+**DOCKER (recommended for new installs)
+
+A container with MAKER and all required tools (BLAST+, RepeatMasker, Exonerate,
+SNAP, Augustus) can be built from this repository without running any of the
+steps below. See .../maker/README.md (Quick start) and .../maker/docker/README.md.
+README.md also describes a conda/micromamba install on Linux that avoids
+'./Build installdeps' and './Build installexes'.
+
 How to Install Standard MAKER
 
 !!IMPORTANT NOTE FOR MAC OS X USERS!!

@@ -16,9 +16,9 @@ $data = {
 		       'Darwin_x86_64' => 'https://github.com/Benson-Genomics-Lab/TRF/releases/download/v4.09.1/trf409.macosx',
 		       'src_'          => 'https://github.com/Benson-Genomics-Lab/TRF/archive/refs/tags/v4.09.1.tar.gz',
 		   },
-    'blast'        => {'Linux_x86_64'  => 'https://ftp.ncbi.nlm.nih.gov/blast/executables/blast+/LATEST/ncbi-blast-2.12.0+-x64-linux.tar.gz',
-		       'Darwin_x86_64' => 'https://ftp.ncbi.nlm.nih.gov/blast/executables/blast+/LATEST/ncbi-blast-2.12.0+-x64-macosx.tar.gz',
-		       'src_'          => 'https://ftp.ncbi.nlm.nih.gov/blast/executables/blast+/LATEST/ncbi-blast-2.12.0+-src.tar.gz',
+    'blast'        => {'Linux_x86_64'  => 'https://ftp.ncbi.nlm.nih.gov/blast/executables/blast+/2.14.1/ncbi-blast-2.14.1+-x64-linux.tar.gz',
+		       'Darwin_x86_64' => 'https://ftp.ncbi.nlm.nih.gov/blast/executables/blast+/2.14.1/ncbi-blast-2.14.1+-x64-macosx.tar.gz',
+		       'src_'          => 'https://ftp.ncbi.nlm.nih.gov/blast/executables/blast+/2.14.1/ncbi-blast-2.14.1+-src.tar.gz',
 		   },
     'exonerate'    => {'Linux_x86_64'  => 'https://ftp.ebi.ac.uk/pub/software/vertebrategenomics/exonerate/exonerate-2.2.0-x86_64.tar.gz',
 		       'Darwin_x86_64' => 'https://ftp.ebi.ac.uk/pub/software/vertebrategenomics/exonerate/exonerate-2.2.0.tar.gz',
@@ -36,12 +36,16 @@ $data = {
                        'Darwin_x86_64' => 'https://www.mpich.org/static/downloads/3.4.2/mpich-3.4.2.tar.gz',
                        'src_'          => 'https://www.mpich.org/static/downloads/3.4.2/mpich-3.4.2.tar.gz',
                    },
+    #NOTE: weatherby.genetics.utah.edu no longer exists (NXDOMAIN, checked 2026-12).
+    #Apollo (the legacy Java desktop app) has no other download source, so
+    #'./Build apollo' cannot install it; these URLs are kept only as a record.
     'apollo'       => {'Linux_x86_64'  => 'https://weatherby.genetics.utah.edu/apollo/apollo.tar.gz',
                        'Darwin_x86_64' => 'https://weatherby.genetics.utah.edu/apollo/apollo.tar.gz',
                        'src_'          => 'https://weatherby.genetics.utah.edu/apollo/apollo.tar.gz',
                    },
-    'locations'    => {'Linux_x86_64'  => 'https://weatherby.genetics.utah.edu/maker_downloads/static/locations',
-                       'Darwin_x86_64' => 'https:///weatherby.genetics.utah.edu/maker_downloads/static/locations',
-                       'src_'          => 'https:///weatherby.genetics.utah.edu/maker_downloads/static/locations',
+    #fallback URL list: the copy of this file on GitHub (weatherby is gone)
+    'locations'    => {'Linux_x86_64'  => 'https://raw.githubusercontent.com/Yandell-Lab/maker/master/src/locations',
+                       'Darwin_x86_64' => 'https://raw.githubusercontent.com/Yandell-Lab/maker/master/src/locations',
+                       'src_'          => 'https://raw.githubusercontent.com/Yandell-Lab/maker/master/src/locations',
                    },
 };

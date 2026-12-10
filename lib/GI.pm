@@ -3658,7 +3658,7 @@ sub set_defaults {
       $CTL_OPT{'altest_gff'} = '';
       $CTL_OPT{'protein'} = '';
       $CTL_OPT{'protein_gff'} = '';
-      $CTL_OPT{'model_org'} = 'all';
+      $CTL_OPT{'model_org'} = 'simple'; #'all' is not a valid species in RepeatMasker >= 4.2 (Dfam)
       $CTL_OPT{'repeat_protein'} = Cwd::abs_path("$FindBin::RealBin/../data/te_proteins.fasta") || '';
       $CTL_OPT{'rmlib'} = '';
       $CTL_OPT{'rm_gff'} = '';
@@ -4909,9 +4909,11 @@ sub load_control_files {
 
        #Dfam vs RepBase
        my $engine = `$^X -M'lib qw($lib)' -MRepeatMaskerConfig -e 'print \$RepeatMaskerConfig::configuration->{DEFAULT_SEARCH_ENGINE}{value}'`;
-       if($engine eq 'hmmer'){
-	   $lib .= "Libraries/Dfam.h5";
-	   die "ERROR: Could not determine if Dfam libraries are installed\n" if(! -f $lib);
+       #RepeatMasker >= 4.1 ships Dfam (Dfam.h5 or famdb/ partitions) for
+       #both the hmmer and rmblast engines; RepeatMaskerLib.embl means RepBase
+       my $has_dfam = (-f "${lib}Libraries/Dfam.h5" || -d "${lib}Libraries/famdb");
+       if($engine eq 'hmmer' || ($has_dfam && ! -f "${lib}Libraries/RepeatMaskerLib.embl")){
+	   die "ERROR: Could not determine if Dfam libraries are installed\n" if(! $has_dfam);
        }
        else{
 	   $lib .= "Libraries/RepeatMaskerLib.embl";
