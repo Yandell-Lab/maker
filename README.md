@@ -46,17 +46,37 @@ Verified: both images build, `maker -CTL` finds every required tool on its own, 
 
 Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) (or Docker Engine on Linux) and make sure it's running.
 
+There are two images, built from the same `Dockerfile`. Pick one (or build both):
+
+| | Standard image | MPI image |
+|---|---|---|
+| Tag | `maker:3.01.04` | `maker:3.01.04-mpi` |
+| Parallelism | threads: `cpus=N` in `maker_opts.ctl` | processes: `mpiexec -n N maker`, with `cpus=1` |
+| Use it for | small and medium genomes, first runs | genomes with many contigs on a machine with many cores |
+| MPI library | none | MPICH 3.4 (installed and wired up automatically) |
+| Runs on | one machine | one machine (multi-node needs your cluster's MPI) |
+
 ### 1. Build the image
 
-Run these commands from the **repository root** (the folder that contains `docker/`, `lib/` and `src/`), not from inside `docker/`:
+Run these commands from the **repository root** (the folder that contains `docker/`, `lib/` and `src/`), not from inside `docker/`.
+
+**Standard image:**
 
 ```bash
 docker build --platform linux/amd64 -f docker/Dockerfile -t maker:3.01.04 .
 ```
 
-The first build downloads about 3 GB of tools and takes several minutes. The finished image is about 6 GB.
+**MPI image** (same command plus `--build-arg MPI=1` and a different tag):
+
+```bash
+docker build --platform linux/amd64 --build-arg MPI=1 -f docker/Dockerfile -t maker:3.01.04-mpi .
+```
+
+The first build downloads about 3 GB of tools and takes several minutes. The finished image is about 6 GB. If you build both, the second build reuses most of the first from Docker's cache. During the MPI build, look for `MPI SUPPORT ENABLED` in the output.
 
 ### 2. Check it
+
+**Standard image:**
 
 ```bash
 docker run --rm maker:3.01.04 maker --version
@@ -66,7 +86,17 @@ docker run --rm maker:3.01.04 maker --version
 docker run --rm maker:3.01.04 bash /opt/maker/docker/smoke_test.sh
 ```
 
-The smoke test should end with `gene models: 1` and `PASS`.
+**MPI image** (`MPI_PROCS=2` runs the test under `mpiexec -n 2`, after checking that the processes report ranks `0 of 2` and `1 of 2`):
+
+```bash
+docker run --rm maker:3.01.04-mpi maker --version
+```
+
+```bash
+docker run --rm -e MPI_PROCS=2 maker:3.01.04-mpi bash /opt/maker/docker/smoke_test.sh
+```
+
+Either smoke test should end with `gene models: 1` and `PASS`.
 
 ### 3. Work inside the container (interactive shell)
 
@@ -86,6 +116,22 @@ maker -cpus 4
 gff3_merge -d genome.maker.output/genome_master_datastore_index.log
 exit                       # leaves the container; results stay in my_project/
 ```
+
+**MPI image:** start it the same way with the `-mpi` tag, set `cpus=1` in `maker_opts.ctl`, and launch MAKER with `mpiexec`:
+
+```bash
+docker run -it --rm -v "$PWD":/data --user "$(id -u):$(id -g)" maker:3.01.04-mpi
+```
+
+```bash
+maker -CTL
+nano maker_opts.ctl        # set cpus=1; MPI supplies the parallelism
+mpiexec -n 4 maker         # 4 processes; use up to the number of cores
+gff3_merge -d genome.maker.output/genome_master_datastore_index.log
+exit
+```
+
+> **Don't run `mpiexec` in the standard image.** An `mpiexec` exists there (OpenMPI, pulled in by `hmmer`), but MAKER isn't built for MPI in that image, so `mpiexec -n 4 maker` starts 4 separate copies all doing the same work. Use `maker -cpus 4` there instead.
 
 ### 4. Or run single commands from the host
 
@@ -107,14 +153,26 @@ est=/data/est.fasta
 protein=/data/proteins.fasta
 est2genome=1        # first pass: build gene models straight from EST evidence
 protein2genome=1    # ...and from protein alignments
-cpus=4
+cpus=4              # standard image; use cpus=1 with the MPI image
 ```
 
-Run MAKER, then merge the per-contig results:
+For the MPI image, use `cpus=1` instead.
+
+Run MAKER, then merge the per-contig results.
+
+**Standard image:**
 
 ```bash
 docker run --rm -v "$PWD":/data --user "$(id -u):$(id -g)" maker:3.01.04 maker
 ```
+
+**MPI image:**
+
+```bash
+docker run --rm -v "$PWD":/data --user "$(id -u):$(id -g)" maker:3.01.04-mpi mpiexec -n 4 maker
+```
+
+The merge commands are the same for both images (swap in the `-mpi` tag if that's the only one you built):
 
 ```bash
 docker run --rm -v "$PWD":/data --user "$(id -u):$(id -g)" maker:3.01.04 \
@@ -130,7 +188,7 @@ docker run --rm -v "$PWD":/data --user "$(id -u):$(id -g)" maker:3.01.04 \
 
 **Apple Silicon Macs:** the image is `linux/amd64` only, because bioconda's arm64 builds of RepeatMasker and Augustus are incomplete. Docker Desktop runs it under emulation. It works, but expect it to be slower than on a native x86-64 Linux machine.
 
-More Docker details (MPI image, repeat libraries, how the image is built) are in [`docker/README.md`](docker/README.md).
+More on MPI is in [Running on a cluster (MPI)](#running-on-a-cluster-mpi). Docker details (how MPI is set up in the image, repeat libraries, how the image is built) are in [`docker/README.md`](docker/README.md).
 
 ---
 
