@@ -226,7 +226,7 @@ perl Build.PL          # configure; say yes to MPI if wanted
 ./Build status         # shows what is still missing
 ```
 
-The download links come from [`src/locations`](src/locations), which this branch partly fixed. Some versions are still old (RepeatMasker 4.1.2, Augustus 3.4.0, MPICH 3.4.2), and the Utah mirror (`weatherby.genetics.utah.edu`) didn't respond during testing. The installer knows only `Linux_x86_64` and `Darwin_x86_64`; other platforms fall back to building from source. Older Perl modules such as `forks` and `Perl::Unsafe::Signals` often fail to build on recent macOS. Use this route only if you have to, and follow [`INSTALL`](INSTALL) for manual steps.
+The download links come from [`src/locations`](src/locations), which this branch partly fixed. Some versions are still old (RepeatMasker 4.1.2, Augustus 3.4.0, MPICH 3.4.2), and the old Utah download server (`weatherby.genetics.utah.edu`) no longer exists. Its two uses are handled: the installer's fallback list of download links now comes from this repository on GitHub, and the legacy Apollo desktop app (`./Build apollo`) can no longer be installed because it had no other source. The installer knows only `Linux_x86_64` and `Darwin_x86_64`; other platforms fall back to building from source. Older Perl modules such as `forks` and `Perl::Unsafe::Signals` often fail to build on recent macOS. Use this route only if you have to, and follow [`INSTALL`](INSTALL) for manual steps.
 
 ### Requirements at a glance
 
