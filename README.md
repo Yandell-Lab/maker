@@ -31,14 +31,14 @@ This branch (`docker-and-deps-update`) keeps MAKER's code as it was, with two sm
 
 | Area | Change |
 |---|---|
-| **Docker** | New [`docker/`](docker/) folder: a `Dockerfile`, a pinned conda environment ([`docker/environment.yml`](docker/environment.yml)), an end-to-end [`smoke_test.sh`](docker/smoke_test.sh) and [`docker/README.md`](docker/README.md). |
+| **Docker** | New [`docker/`](docker/) folder: a `Dockerfile` that builds a standard image or an MPI image (`--build-arg MPI=1`, MPICH 3.4), a pinned conda environment ([`docker/environment.yml`](docker/environment.yml)), an end-to-end [`smoke_test.sh`](docker/smoke_test.sh) and [`docker/README.md`](docker/README.md). Containers start in a bash shell. |
 | **Tools** | BLAST+ 2.14.1, RMBlast 2.14.1, RepeatMasker 4.2.3 (Dfam 3.9), Exonerate 2.4.0, SNAP, Augustus 3.5.0 and Perl 5.32, all from bioconda. Versions follow bioconda's own MAKER recipe. |
 | **`lib/GI.pm`** | ① The RepeatMasker library check now recognises Dfam libraries (`Libraries/Dfam.h5` or `Libraries/famdb/`) under either search engine. Before, any run with `model_org` set stopped with *"Could not determine if RepBase is installed"*. ② The default `model_org` changed from `all` to `simple`, because RepeatMasker 4.2 no longer accepts `all` as a species. |
 | **`src/locations`** | Fixed the `https:///` typos, and replaced the dead `blast+/LATEST/…2.12.0` link with the versioned 2.14.1 link. |
 | **`INSTALL`** | Added a pointer to the Docker install. |
 | **`.dockerignore`** | Keeps `.git` and the MWAS web interface out of the image. |
 
-Verified: the image builds, `maker -CTL` finds every required tool on its own, and the smoke test annotates the bundled *Drosophila* dpp example (RepeatMasker → BLAST → Exonerate → gene model) and passes.
+Verified: both images build, `maker -CTL` finds every required tool on its own, and the smoke test annotates the bundled *Drosophila* dpp example (RepeatMasker → BLAST → Exonerate → gene model) and passes in both. The MPI image passes under `mpiexec -n 2` after a check that the processes really form one MPI job.
 
 ---
 
@@ -68,7 +68,27 @@ docker run --rm maker:3.01.04 bash /opt/maker/docker/smoke_test.sh
 
 The smoke test should end with `gene models: 1` and `PASS`.
 
-### 3. Annotate your own genome
+### 3. Work inside the container (interactive shell)
+
+The container starts a **bash shell** and runs nothing on its own. Mount your project folder at `/data` and work as you would on a Linux machine. MAKER, its helper tools and all external programs are already on `PATH`:
+
+```bash
+cd my_project
+docker run -it --rm -v "$PWD":/data --user "$(id -u):$(id -g)" maker:3.01.04
+```
+
+Then, at the container's prompt (you start in `/data`):
+
+```bash
+maker -CTL                 # write control files
+nano maker_opts.ctl        # or edit them on the host; it's the same folder
+maker -cpus 4
+gff3_merge -d genome.maker.output/genome_master_datastore_index.log
+exit                       # leaves the container; results stay in my_project/
+```
+
+### 4. Or run single commands from the host
+
 
 ```bash
 mkdir my_project && cd my_project
@@ -124,7 +144,7 @@ The Docker image is just a conda environment plus MAKER's own installer, so you 
 micromamba create -n maker -f docker/environment.yml
 micromamba activate maker
 cd src
-PERL_MM_USE_DEFAULT=1 perl Build.PL     # accepts defaults; answer "yes" to MPI only if you need it
+PERL_MM_USE_DEFAULT=1 perl Build.PL     # accepts defaults (no MPI); for MPI see "Running on a cluster (MPI)"
 ./Build install
 cd ..
 export PATH="$PWD/bin:$PATH"
@@ -158,7 +178,7 @@ The download links come from [`src/locations`](src/locations), which this branch
 | Perl modules: DBI, DBD::SQLite, forks, forks::shared, File::Which, Perl::Unsafe::Signals, Bit::Vector, Inline::C, IO::All, IO::Prompt, Want | GeneMark-ES/ET, FGENESH (licensed separately; not included) |
 | NCBI BLAST+ | tRNAscan-SE, Snoscan |
 | RepeatMasker + RMBlast + Dfam/RepBase library | EvidenceModeler |
-| Exonerate 2.2+ | MPICH or OpenMPI (not MVAPICH2) for MPI |
+| Exonerate 2.2+ | MPICH 3.x for MPI (OpenMPI 5 and MPICH 5 crashed in testing; MVAPICH2 unsupported) |
 | SNAP | |
 
 ---
@@ -295,19 +315,29 @@ Then set `snaphmm=/data/genome.snap.hmm` in `maker_opts.ctl`.
 
 ## Running on a cluster (MPI)
 
-MAKER spreads contigs across MPI processes. MPI support must be switched on when MAKER is installed.
+MAKER can spread contigs across several processes with MPI. Use it for genomes with many contigs on a machine with many cores. For small jobs the standard setup (`cpus=N`) is simpler.
 
-```bash
-# Docker image with MPICH (build is untested so far)
-docker build --platform linux/amd64 --build-arg MPI=1 -f docker/Dockerfile -t maker:3.01.04-mpi .
-docker run --rm -v "$PWD":/data maker:3.01.04-mpi mpiexec -n 4 maker
-```
+### Docker: standard vs MPI image
 
-Without Docker: answer **yes** to the MPI question in `perl Build.PL`, use MPICH (built with shared libraries) or OpenMPI, and not MVAPICH2. With OpenMPI, set `LD_PRELOAD` to `libmpi.so` and consider `OMPI_MCA_mpi_warn_on_fork=0`. Set `cpus=1` in `maker_opts.ctl` when running under MPI.
+| | Standard image | MPI image |
+|---|---|---|
+| Build | `docker build --platform linux/amd64 -f docker/Dockerfile -t maker:3.01.04 .` | `docker build --platform linux/amd64 --build-arg MPI=1 -f docker/Dockerfile -t maker:3.01.04-mpi .` |
+| `maker_opts.ctl` | `cpus=4` (threads for BLAST/RepeatMasker) | `cpus=1` (parallelism comes from `-n`) |
+| Run, in the container shell | `maker` | `mpiexec -n 4 maker` |
+| Run, from the host | `docker run --rm -v "$PWD":/data --user "$(id -u):$(id -g)" maker:3.01.04 maker` | `docker run --rm -v "$PWD":/data --user "$(id -u):$(id -g)" maker:3.01.04-mpi mpiexec -n 4 maker` |
+| Smoke test | `docker run --rm maker:3.01.04 bash /opt/maker/docker/smoke_test.sh` | `docker run --rm -e MPI_PROCS=2 maker:3.01.04-mpi bash /opt/maker/docker/smoke_test.sh` |
 
-On HPC systems that don't allow Docker, the image can be converted for Apptainer/Singularity (`apptainer build maker.sif docker-daemon://maker:3.01.04`). That hasn't been tested yet.
+Merge the output the same way for both (`gff3_merge -d …`). Keep `-n` at or below the CPUs Docker may use (Docker Desktop → Settings → Resources).
 
----
+> **Don't run `mpiexec` in the standard image.** An `mpiexec` is present there (OpenMPI, pulled in by `hmmer`), but MAKER isn't built for MPI in that image, so `mpiexec -n 4 maker` starts 4 separate copies doing the same work.
+
+The MPI image uses **MPICH 3.4** in a separate environment. OpenMPI 5 and MPICH 5 (with UCX) both made MAKER segfault, because their background threads receive signals Perl can't handle. The MPI image supports one machine; using several machines needs your cluster's MPI launcher. Full details are in [`docker/README.md`](docker/README.md#mpi-image).
+
+### Without Docker
+
+Answer **yes** to the MPI question in `perl Build.PL` and give the paths to `mpicc` and the folder containing `mpi.h`. Use MPICH (built with shared libraries; 3.x is the tested generation), not MVAPICH2. With OpenMPI, MAKER's INSTALL says to set `LD_PRELOAD` to `libmpi.so` and `OMPI_MCA_mpi_warn_on_fork=0`, but OpenMPI 5 crashed in testing. Set `cpus=1` and run `mpiexec -n <N> maker`.
+
+On HPC systems that don't allow Docker, the image can be converted for Apptainer/Singularity (`apptainer build maker.sif docker-daemon://maker:3.01.04-mpi`). That hasn't been tested yet.
 
 ## Bundled utilities
 
@@ -361,7 +391,7 @@ Installed into `bin/` next to `maker` (and on `PATH` in the image):
 ## Known limitations
 
 - **The image is `linux/amd64` only**, and runs under emulation (slower) on Apple Silicon.
-- **The MPI image build hasn't been tested yet.**
+- **The MPI image supports one machine only**, and has been tested with 2 processes on the bundled example.
 - **No automated tests** beyond `docker/smoke_test.sh`.
 - **MWAS** (`MWAS/`, the optional web interface) has SQL injection, plaintext passwords and shell-injection problems. It's excluded from the image and must not be exposed to a network.
 - The legacy installer still points at some old tool versions and at a Utah mirror that may be gone.

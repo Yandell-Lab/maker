@@ -15,48 +15,117 @@ This image packages MAKER 3.01.x together with everything it needs at run time. 
 
 These are the versions resolved when the image was last built and tested. `environment.yml` pins BLAST exactly; the others are minimum versions.
 
+## Two images: standard and MPI
+
+| | Standard (`maker:3.01.04`) | MPI (`maker:3.01.04-mpi`) |
+|---|---|---|
+| Build flag | none | `--build-arg MPI=1` |
+| Runs MAKER as | one process; `cpus=N` threads BLAST and RepeatMasker | N MAKER processes via `mpiexec -n N`; keep `cpus=1` |
+| Best for | laptops, small genomes, one contig at a time | many contigs on one large machine |
+| MPI library | none (don't use `mpiexec` here, see below) | MPICH 3.4 (set up automatically) |
+| Tested | build + smoke test | build + MPI rank check + smoke test under `mpiexec -n 2` |
+
+Both images contain the same tools and start in an interactive shell. If you aren't sure which one you need, use the standard image.
+
 ## Build
 
 Run from the **repository root** (the folder containing `docker/`, `lib/` and `src/`), not from inside `docker/`. Running from `docker/` fails with `lstat docker: no such file or directory`. From inside `docker/`, use `-f Dockerfile ..` instead.
+
+**Standard:**
 
 ```bash
 docker build --platform linux/amd64 -f docker/Dockerfile -t maker:3.01.04 .
 ```
 
-With MPI support (MPICH). **This build hasn't been tested yet**:
+**MPI:**
 
 ```bash
 docker build --platform linux/amd64 --build-arg MPI=1 -f docker/Dockerfile -t maker:3.01.04-mpi .
 ```
 
-The image is `linux/amd64` only, because bioconda's arm64 builds of RepeatMasker and Augustus are incomplete. On Apple Silicon, Docker Desktop runs the image under emulation. It works, but more slowly.
+Each build takes several minutes the first time and produces an image of about 6 GB. The image is `linux/amd64` only, because bioconda's arm64 builds of RepeatMasker and Augustus are incomplete. On Apple Silicon, Docker Desktop runs it under emulation. It works, but more slowly.
 
 ## Run
 
-Mount your project folder at `/data`:
+In every example, your project folder is mounted at `/data`, which is the starting folder inside the container. Paths in the `.ctl` files must be paths *inside* the container, for example `genome=/data/genome.fasta`. `--user "$(id -u):$(id -g)"` makes output files belong to you.
+
+### Standard image (no MPI)
+
+Interactive shell:
 
 ```bash
-docker run --rm -it -v "$PWD":/data maker:3.01.04 maker -CTL
-# edit maker_opts.ctl (genome=, est=, protein=, ...)
-docker run --rm -it -v "$PWD":/data maker:3.01.04 maker
+docker run -it --rm -v "$PWD":/data --user "$(id -u):$(id -g)" maker:3.01.04
 ```
 
-Paths in the `.ctl` files must be paths *inside* the container, for example `/data/genome.fasta`. `maker -CTL` fills in `maker_exe.ctl` with the right tool locations automatically.
-
-Merge the results:
+Then, at the container's prompt:
 
 ```bash
-docker run --rm -v "$PWD":/data maker:3.01.04 \
+maker -CTL                      # write control files
+nano maker_opts.ctl             # set genome=, est=, protein=, ... and cpus=4
+maker                           # one MAKER process, BLAST/RepeatMasker use cpus= threads
+gff3_merge -d genome.maker.output/genome_master_datastore_index.log
+exit
+```
+
+Or the same thing as single commands from the host:
+
+```bash
+docker run --rm -v "$PWD":/data --user "$(id -u):$(id -g)" maker:3.01.04 maker -CTL
+```
+
+```bash
+docker run --rm -v "$PWD":/data --user "$(id -u):$(id -g)" maker:3.01.04 maker -cpus 4
+```
+
+```bash
+docker run --rm -v "$PWD":/data --user "$(id -u):$(id -g)" maker:3.01.04 \
   gff3_merge -d genome.maker.output/genome_master_datastore_index.log
 ```
 
-Use the host's UID so output files aren't owned by root: add `--user "$(id -u):$(id -g)"`.
+### MPI image
 
-### MPI
+MPI runs several MAKER processes that share the contigs between them. Set **`cpus=1`** in `maker_opts.ctl`: the parallelism comes from `-n`, and extra BLAST threads per process would oversubscribe the machine. Choose `-n` no larger than the CPUs Docker may use (Docker Desktop → Settings → Resources).
+
+Interactive shell:
 
 ```bash
-docker run --rm -v "$PWD":/data maker:3.01.04-mpi mpiexec -n 4 maker
+docker run -it --rm -v "$PWD":/data --user "$(id -u):$(id -g)" maker:3.01.04-mpi
 ```
+
+Then, at the container's prompt:
+
+```bash
+maker -CTL
+nano maker_opts.ctl             # set genome=, est=, protein=, ... and leave cpus=1
+mpiexec -n 4 maker              # 4 MAKER processes
+gff3_merge -d genome.maker.output/genome_master_datastore_index.log
+exit
+```
+
+Or as single commands from the host:
+
+```bash
+docker run --rm -v "$PWD":/data --user "$(id -u):$(id -g)" maker:3.01.04-mpi maker -CTL
+```
+
+```bash
+docker run --rm -v "$PWD":/data --user "$(id -u):$(id -g)" maker:3.01.04-mpi mpiexec -n 4 maker
+```
+
+```bash
+docker run --rm -v "$PWD":/data --user "$(id -u):$(id -g)" maker:3.01.04-mpi \
+  gff3_merge -d genome.maker.output/genome_master_datastore_index.log
+```
+
+The MPI image also runs plain `maker` (one process) like the standard image.
+
+> **Don't use `mpiexec` with the standard image.** It contains an `mpiexec` (OpenMPI, pulled in by `hmmer`), but MAKER there isn't built for MPI. `mpiexec -n 4 maker` would start 4 separate MAKER copies that redo the same work, not one parallel job. Use the MPI image for MPI.
+
+**How MPI is set up in the image:**
+- **MPICH 3.4, in its own environment** (`/opt/conda/envs/mpi`). MAKER's INSTALL recommends MPICH. With OpenMPI 5 and with MPICH 5 (which uses UCX), MAKER crashed with a segfault: those libraries run background threads, and Perl can't handle signals that arrive on them. MPICH 3.4 runs no such threads on a single machine. MPICH can't share the main environment, because bioconda's `hmmer` (needed by RepeatMasker) is built against OpenMPI.
+- **`mpiexec` is MPICH's.** The conda activation script `/opt/conda/etc/conda/activate.d/maker-mpi.sh` puts `/opt/conda/mpi/bin` first on `PATH`. That folder holds only the MPICH launchers (`mpiexec`, `mpirun`, `hydra_pmi_proxy`).
+- **MAKER's MPI module is compiled against MPICH** and records MPICH's library folder, so no `LD_PRELOAD` or `LD_LIBRARY_PATH` is needed.
+- **One machine only.** Running across several machines isn't set up: it needs ssh between containers or your cluster's own MPI launcher, for example Apptainer with the host's MPICH.
 
 ## Repeat masking (`model_org`)
 
@@ -74,10 +143,18 @@ Alternatives that need no extra data: use your own library with `rmlib=/data/my_
 
 ## Smoke test
 
-This annotates the bundled *Drosophila* dpp example and checks that gene models come out:
+This annotates the bundled *Drosophila* dpp example and checks that gene models come out. It should end with `gene models: 1` and `PASS`.
+
+**Standard:**
 
 ```bash
 docker run --rm maker:3.01.04 bash /opt/maker/docker/smoke_test.sh
+```
+
+**MPI** (runs MAKER under `mpiexec` with `MPI_PROCS` processes):
+
+```bash
+docker run --rm -e MPI_PROCS=2 maker:3.01.04-mpi bash /opt/maker/docker/smoke_test.sh
 ```
 
 ## Not included

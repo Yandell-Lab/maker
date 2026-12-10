@@ -26,6 +26,7 @@ dependencies:
   - perl-test-most
   - c-compiler
   - make
+  - nano                 # editor for the interactive shell
   - procps-ng            # provides `ps`, used by lib/Proc/ProcessTable_simple.pm
   # --- External tools MAKER drives (found on PATH at run time) ---
   - blast 2.14.1
