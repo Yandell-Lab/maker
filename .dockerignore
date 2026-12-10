@@ -1,0 +1,7 @@
+.git
+MWAS
+GMOD/Apollo
+docker/*.md
+**/*.bk
+**/*.bak
+**/*.OLD

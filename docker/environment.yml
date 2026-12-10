@@ -1,0 +1,36 @@
+# Runtime + build dependencies for MAKER 3.01.x.
+# Versions follow bioconda's maker 3.01.04 recipe (a known-good combination).
+name: base
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  # --- Perl and the modules MAKER's Build.PL requires ---
+  - perl 5.32.*
+  - perl-bioperl-core >=1.7.8
+  - perl-bit-vector
+  - perl-dbd-sqlite
+  - perl-dbi
+  - perl-file-which
+  - perl-forks
+  - perl-inline-c >=0.78
+  - perl-io-all
+  - perl-io-prompt
+  - perl-perl-unsafe-signals
+  - perl-perlio-gzip
+  - perl-uri
+  - perl-want
+  - perl-termreadkey
+  - perl-libwww-perl
+  - perl-extutils-cbuilder
+  - perl-test-most
+  - c-compiler
+  - make
+  - procps-ng            # provides `ps`, used by lib/Proc/ProcessTable_simple.pm
+  # --- External tools MAKER drives (found on PATH at run time) ---
+  - blast 2.14.1
+  - rmblast 2.14.1
+  - repeatmasker >=4.1.9
+  - exonerate
+  - snap
+  - augustus >=3.5.0
